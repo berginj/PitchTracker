@@ -1,7 +1,10 @@
 """Commands for source and frozen workers; never treat the GUI exe as Python."""
 
+import os
 from pathlib import Path
 import sys
+
+from app.runtime_paths import resource_root
 
 WORKER_MODULES = {
     "camera_probe": "app.camera_probe_worker",
@@ -15,6 +18,22 @@ WORKER_MODULES = {
     "pipeline_comparison": "app.pipeline_comparison_worker",
     "health": "app.worker_entrypoint",
 }
+
+
+def source_worker_directory() -> Path | None:
+    """Anchor module lookup for source workers that do not use caller-relative files."""
+    return None if getattr(sys, "frozen", False) else resource_root()
+
+
+def source_worker_environment() -> dict[str, str] | None:
+    """Locate source modules in the child without changing operator-relative paths."""
+    source = source_worker_directory()
+    if source is None:
+        return None
+    environment = dict(os.environ)
+    existing = environment.get("PYTHONPATH")
+    environment["PYTHONPATH"] = os.pathsep.join((str(source), existing)) if existing else str(source)
+    return environment
 
 
 def worker_command(task: str, *, python_executable: str | None = None) -> list[str]:
