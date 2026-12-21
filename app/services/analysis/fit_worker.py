@@ -109,8 +109,10 @@ class PersistentFitWorker:
         environment = dict(os.environ)
         for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
             environment[name] = "1"
+        command, cwd = (self.command, None) if self.command else numerical_command()
         process = subprocess.Popen(
-            self.command or numerical_command(),
+            command,
+            cwd=cwd,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -275,8 +277,16 @@ class FitWorkerPool:
         self._gpu_lock = Lock()
 
     def warm(self) -> None:
+        """Warm workers until the pool is closed or a real startup error occurs."""
         for worker in self.workers:
-            worker.warm(cancel=self._closed)
+            if self._closed.is_set():
+                return
+            try:
+                worker.warm(cancel=self._closed)
+            except CancelledError:
+                if not self._closed.is_set():
+                    raise
+                return
 
     def fit(self, request: TrajectoryFitRequest, cancel: Event | None = None) -> TrajectoryFitResult:
         started = monotonic()

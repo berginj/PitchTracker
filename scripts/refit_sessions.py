@@ -1,16 +1,18 @@
 """Run or resume local refits without changing captured sessions."""
 
 import argparse
+from concurrent.futures import CancelledError
 import json
 from pathlib import Path
 import signal
+import sys
 from threading import Event
 
 from app.services.analysis.fit_batch import run_fit_batch
 from contracts.fit_jobs import FitBatchRequest
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", type=Path, action="append", required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -35,16 +37,24 @@ def main():
         roi_path=args.roi,
         field_transform_path=args.field_transform,
     )
-    result = run_fit_batch(
-        request,
-        cancel,
-        lambda value: print(
-            f"{value.status}: {value.completed}/{value.total}",
-            flush=True,
-        ),
-    )
+    try:
+        result = run_fit_batch(
+            request,
+            cancel,
+            lambda value: print(
+                f"{value.status}: {value.completed}/{value.total}",
+                flush=True,
+            ),
+        )
+    except CancelledError:
+        print("Refit cancelled before a report was written.", file=sys.stderr)
+        return 130
     print(result.report["report_path"])
+    status = result.report["status"]
+    if status == "cancelled":
+        return 130
+    return 0 if status == "completed" else 2
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

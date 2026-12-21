@@ -12,7 +12,7 @@ from hashlib import sha256
 from app.pipeline.recording.evidence_package import _atomic_write_text
 
 from app.services.analysis.research_priority import capture_active
-from app.worker_process import worker_command
+from app.worker_process import source_worker_environment, worker_command
 from trajectory.serialization import decode_request
 
 logger = logging.getLogger(__name__)
@@ -24,6 +24,7 @@ def replay_requests(session, request, cancel):
             raise CancelledError()
     process = subprocess.Popen(
         worker_command("video_replay"),
+        env=source_worker_environment(),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,

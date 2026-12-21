@@ -3,6 +3,9 @@
 from dataclasses import replace
 import csv
 import json
+from pathlib import Path
+import subprocess
+import sys
 from threading import Event
 
 import numpy as np
@@ -62,16 +65,93 @@ def test_batch_preserves_sources_and_reuses_exact_inputs(tmp_path):
     assert progress[-1].status == "completed"
 
 
-def test_batch_reports_incomplete_source_without_fitting(tmp_path):
+def test_report_counts_fit_failures_separately_from_batch_completion(tmp_path):
+    source = tmp_path / "session"
+    recorded_session(source)
+    empty = tmp_path / "empty-fit"
+    empty.mkdir()
+    request = TrajectoryFitRequest([], 0.0, correlation_id="pitch-empty")
+    journal = SessionEvidenceJournal(empty)
+    journal.submit_event(TrajectoryFitPreparedEvent("pitch-empty", json.loads(encode_request(request))))
+    journal.close()
+
+    report = run_fit_batch(FitBatchRequest((source, empty), tmp_path / "derived", workers=1)).report
+    assert report["status"] == "completed"
+    assert report["completed"] == 2
+    assert report["fit_outcomes"] == {"without_failure_codes": 1, "with_failure_codes": 1, "not_returned": 0}
+    failed = next(row for row in report["results"] if row["pitch_id"] == "pitch-empty")
+    assert failed["failure_codes"] == ["INSUFFICIENT_POINTS"]
+    persisted = json.loads(Path(report["report_path"]).read_text(encoding="utf-8"))
+    assert persisted["fit_outcomes"] == report["fit_outcomes"]
+
+
+def test_batch_reports_incomplete_source_without_fitting(tmp_path, monkeypatch):
     source = tmp_path / "session"
     recorded_session(source)
     manifest = source / "evidence_journal" / "manifest.json"
     value = json.loads(manifest.read_text())
     value["complete"] = False
     manifest.write_text(json.dumps(value))
-    report = run_fit_batch(FitBatchRequest((source,), tmp_path / "output", workers=1)).report
+
+    def unexpected_pool(*args, **kwargs):
+        pytest.fail("Blocked batch cannot start a fit pool")
+
+    monkeypatch.setattr("app.services.analysis.fit_batch.FitWorkerPool", unexpected_pool)
+    progress = []
+    report = run_fit_batch(
+        FitBatchRequest((source,), tmp_path / "output", workers=1), progress=progress.append
+    ).report
     assert report["completed"] == 0
     assert "incomplete" in report["blockers"][0]["reason"]
+    assert report["status"] == "blocked"
+    assert progress[-1].status == "blocked"
+    saved = tmp_path / "output" / "reports" / f"{report['job_id']}.json"
+    assert json.loads(saved.read_text(encoding="utf-8"))["status"] == "blocked"
+
+
+def test_batch_with_usable_input_keeps_blocker_and_completed_result(tmp_path):
+    source = tmp_path / "recorded"
+    recorded_session(source)
+    request = FitBatchRequest((tmp_path / "missing", source), tmp_path / "derived", workers=1)
+    report = run_fit_batch(request).report
+    assert report["status"] == "completed"
+    assert report["total"] == report["completed"] == 1
+    assert len(report["blockers"]) == 1
+
+
+@pytest.mark.parametrize("usable,exit_code", [(True, 0), (False, 2)])
+def test_refit_command_exit_reflects_saved_report(tmp_path, usable, exit_code):
+    source = tmp_path / "source"
+    if usable:
+        recorded_session(source)
+    proc = subprocess.run(
+        [sys.executable, "-m", "scripts.refit_sessions", "--session", str(source),
+         "--output", str(tmp_path / "derived"), "--workers", "1"],
+        capture_output=True, text=True, timeout=30,
+    )
+    assert proc.returncode == exit_code, proc.stderr
+    report = json.loads(Path(proc.stdout.splitlines()[-1]).read_text(encoding="utf-8"))
+    assert report["status"] == ("completed" if usable else "blocked")
+    assert report["completed"] == int(usable)
+
+
+def test_refit_command_cancellation_before_report(tmp_path, monkeypatch, capsys):
+    from concurrent.futures import CancelledError
+
+    from scripts import refit_sessions
+
+    def cancel(*args):
+        raise CancelledError()
+
+    monkeypatch.setattr(refit_sessions, "run_fit_batch", cancel)
+    monkeypatch.setattr(refit_sessions.signal, "signal", lambda *args: None)
+    monkeypatch.setattr(sys, "argv", [
+        "refit_sessions", "--session", str(tmp_path / "source"), "--output", str(tmp_path / "derived"),
+    ])
+    assert refit_sessions.main() == 130
+    output = capsys.readouterr()
+    assert not output.out
+    assert "before a report" in output.err
 
 
 def test_pause_cancel_produces_resumable_report(tmp_path):
@@ -92,6 +172,7 @@ def test_pause_cancel_produces_resumable_report(tmp_path):
     finally:
         set_capture_active(owner, False)
     assert report["status"] == "cancelled" and report["completed"] == 0
+    assert report["fit_outcomes"] == {"without_failure_codes": 0, "with_failure_codes": 0, "not_returned": 1}
     assert "paused_for_capture" in statuses
 
 

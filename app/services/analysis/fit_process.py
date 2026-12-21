@@ -6,7 +6,7 @@ import logging
 import subprocess
 from uuid import uuid4
 
-from app.worker_process import worker_command
+from app.worker_process import source_worker_directory, worker_command
 from trajectory.contracts import FailureCode, TrajectoryDiagnostics, TrajectoryFitRequest, TrajectoryFitResult
 from trajectory.serialization import decode_result, encode_request
 from trajectory.physics_estimation import stationary_track
@@ -29,6 +29,7 @@ def fit_in_process(request: TrajectoryFitRequest) -> TrajectoryFitResult:
     try:
         result = subprocess.run(
             worker_command("trajectory_fit"),
+            cwd=source_worker_directory(),
             input=encode_request(request),
             capture_output=True,
             text=True,
