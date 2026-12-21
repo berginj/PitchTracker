@@ -21,6 +21,7 @@ from urllib.request import urlopen
 
 from loguru import logger
 from app.runtime_paths import state_root
+from update_authenticity import verify_installer_authenticity
 
 # Version information
 CURRENT_VERSION = "2.0.0"  # Stereo-foundation rebuild release (June 2026)
@@ -59,8 +60,8 @@ def _write_update_settings(settings: dict[str, Any]) -> None:
         logger.exception("Failed to write update settings")
 
 
-def is_auto_update_enabled(default: bool = True) -> bool:
-    """Return whether silent automatic updates are enabled (default on)."""
+def is_auto_update_enabled(default: bool = False) -> bool:
+    """Return whether silent automatic updates are enabled (default off)."""
     return bool(_read_update_settings().get("auto_update_enabled", default))
 
 
@@ -251,7 +252,7 @@ def download_update(
     require_checksum: bool = True,
     cancel_event: Event | None = None,
 ) -> Optional[Path]:
-    """Download update installer with optional integrity verification.
+    """Download an installer with mandatory integrity and authenticity checks.
 
     Args:
         url: Download URL
@@ -260,8 +261,8 @@ def download_update(
         expected_sha256: Expected SHA-256 hex digest for verification
         require_checksum: When True, a missing or mismatched checksum is a hard
             failure (the downloaded file is discarded and ``None`` is returned).
-            This defaults to True so unverified installers are rejected unless a
-            non-production caller explicitly opts out.
+            This defaults to True so a missing same-release integrity value is
+            rejected. Authenticode and the pinned signer are always required.
 
     Returns:
         Path to downloaded file, or None if download or verification failed
@@ -318,6 +319,11 @@ def download_update(
         else:
             logger.warning("No SHA-256 checksum available — skipping integrity verification")
 
+        if not verify_installer_authenticity(dest_path):
+            logger.error("Installer authenticity verification failed")
+            dest_path.unlink(missing_ok=True)
+            return None
+
         return dest_path
 
     except CancelledError:
@@ -349,6 +355,10 @@ def install_update(installer_path: Path, silent: bool = False) -> bool:
 
         if installer_path.stat().st_size < 1_000_000:
             logger.error(f"Installer suspiciously small ({installer_path.stat().st_size} bytes)")
+            return False
+
+        if not verify_installer_authenticity(installer_path):
+            logger.error("Refusing to launch an unsigned or untrusted installer")
             return False
 
         logger.info(f"Launching installer: {installer_path}")

@@ -14,6 +14,7 @@ from PySide6 import QtCore, QtWidgets
 
 from launcher_threads import SilentUpdateThread, UpdateCheckThread
 from updater import install_update, is_auto_update_enabled
+from update_authenticity import has_trusted_update_signers
 
 
 class LauncherUpdateController(QtCore.QObject):
@@ -113,9 +114,9 @@ class LauncherUpdateController(QtCore.QObject):
         if self._is_version_skipped(update_info["version"]):
             return
 
-        # Fully silent path: only when enabled AND a checksum is available to
-        # verify against (never auto-launch an unverifiable installer).
-        if is_auto_update_enabled() and update_info.get("expected_sha256"):
+        # Fully silent path requires explicit opt-in, an integrity value, and a
+        # pinned Authenticode signer. Empty signer configuration fails closed.
+        if is_auto_update_enabled() and has_trusted_update_signers() and update_info.get("expected_sha256"):
             self._start_silent_update(update_info)
             return
 

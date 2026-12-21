@@ -382,7 +382,7 @@ class DownloadThread(QtCore.QThread):
                     "from GitHub releases."
                 )
             else:
-                self.error.emit("Download failed or integrity verification failed")
+                self.error.emit("Download, integrity, or trusted-publisher verification failed")
 
         except Exception as e:
             logger.exception("Update download worker failed")
