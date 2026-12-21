@@ -159,41 +159,45 @@ def run_fit_batch(request: FitBatchRequest, cancel: Event | None = None, progres
     workers = request.workers or automatic_workers()
     status = "completed"
     publish("preparing")
-    pool = FitWorkerPool(workers)
-    try:
-        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="research-fit") as executor:
-            pending: dict[Future, str] = {}
-            iterator = iter(inputs)
-            exhausted = False
-            while pending or not exhausted:
-                if cancel.is_set():
-                    status = "cancelled"
-                    pool.close()
-                    for future in pending:
-                        future.cancel()
-                    break
-                paused = capture_active()
-                while not paused and not exhausted and len(pending) < workers:
-                    item = next(iterator, None)
-                    if item is None:
-                        exhausted = True
-                        break
-                    pending[executor.submit(fit_one, item, pool)] = item[1]
-                if paused and not pending:
-                    publish("paused_for_capture")
-                    cancel.wait(0.1)
-                    continue
-                done, _ = wait(pending, timeout=0.1, return_when=FIRST_COMPLETED)
-                for future in done:
-                    pitch_id = pending.pop(future)
-                    try:
-                        results.append(future.result())
-                    except CancelledError:
+    if inputs:
+        pool = FitWorkerPool(workers)
+        try:
+            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="research-fit") as executor:
+                pending: dict[Future, str] = {}
+                iterator = iter(inputs)
+                exhausted = False
+                while pending or not exhausted:
+                    if cancel.is_set():
                         status = "cancelled"
+                        pool.close()
+                        for future in pending:
+                            future.cancel()
+                        break
+                    paused = capture_active()
+                    while not paused and not exhausted and len(pending) < workers:
+                        item = next(iterator, None)
+                        if item is None:
+                            exhausted = True
+                            break
+                        pending[executor.submit(fit_one, item, pool)] = item[1]
+                    if paused and not pending:
+                        publish("paused_for_capture")
+                        cancel.wait(0.1)
                         continue
-                    publish("fitting", pitch_id)
-    finally:
-        pool.close()
+                    done, _ = wait(pending, timeout=0.1, return_when=FIRST_COMPLETED)
+                    for future in done:
+                        pitch_id = pending.pop(future)
+                        try:
+                            results.append(future.result())
+                        except CancelledError:
+                            status = "cancelled"
+                            continue
+                        publish("fitting", pitch_id)
+        finally:
+            pool.close()
+    else:
+        status = "blocked"
+    with_failure_codes = sum(bool(row["failure_codes"]) for row in results)
     report = {
         "schema_version": "fit_batch.v1",
         "job_id": request.job_id,
@@ -201,6 +205,11 @@ def run_fit_batch(request: FitBatchRequest, cancel: Event | None = None, progres
         "request": request.to_payload(),
         "total": len(inputs),
         "completed": len(results),
+        "fit_outcomes": {
+            "without_failure_codes": len(results) - with_failure_codes,
+            "with_failure_codes": with_failure_codes,
+            "not_returned": len(inputs) - len(results),
+        },
         "workers": workers,
         "elapsed_seconds": monotonic() - started,
         "implementation_fingerprint": fingerprint,

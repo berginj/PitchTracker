@@ -1,6 +1,7 @@
 """Source/frozen worker dispatch and actual process-deadline regressions."""
 
 import json
+from pathlib import Path
 import subprocess
 import sys
 
@@ -85,6 +86,14 @@ def test_timed_out_fit_child_is_reaped_and_next_fit_works(monkeypatch):
     result = fit_in_process(TrajectoryFitRequest(observations, 0.0, deadline_seconds=10.0, correlation_id="next"))
     assert result.samples
     assert not result.diagnostics.failure_codes
+
+
+def test_one_shot_source_fit_works_outside_checkout(monkeypatch, tmp_path):
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    monkeypatch.chdir(tmp_path)
+    result = fit_in_process(TrajectoryFitRequest([], 0.0, deadline_seconds=10.0))
+    assert result.diagnostics.failure_codes == [FailureCode.INSUFFICIENT_POINTS]
+    assert Path.cwd() == tmp_path
 
 
 def test_worker_response_cannot_cross_pitch_generations(monkeypatch):

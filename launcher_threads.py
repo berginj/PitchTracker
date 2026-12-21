@@ -31,11 +31,10 @@ class UpdateCheckThread(QtCore.QThread):
 
 
 class SilentUpdateThread(QtCore.QThread):
-    """Download and SHA-256-verify an update in the background for silent install.
+    """Download and authenticate an update in the background for silent install.
 
-    Verification is mandatory (``require_checksum=True``); if the release has no
-    checksum or it does not match, the thread reports failure and no installer is
-    produced, so an unverified binary is never launched.
+    SHA-256 integrity, Authenticode validity, code-signing usage, and the pinned
+    release signer are mandatory. Failure produces no executable installer.
     """
 
     ready = QtCore.Signal(object)  # Path to the verified installer
@@ -66,7 +65,7 @@ class SilentUpdateThread(QtCore.QThread):
             if installer_path:
                 self.ready.emit(installer_path)
             else:
-                self.failed.emit("download or SHA-256 verification failed")
+                self.failed.emit("download, integrity, or publisher verification failed")
         except Exception as exc:  # noqa: BLE001 - surface worker failures
             logging.getLogger(__name__).exception("Update download failed")
             if not self.isInterruptionRequested():
