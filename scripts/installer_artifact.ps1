@@ -30,3 +30,54 @@ function Get-FreshInstallerArtifact {
     }
     return $artifact
 }
+
+function Get-InstallerSignatureIdentity {
+    param([Parameter(Mandatory = $true)][string]$InstallerPath)
+    $signature = Get-AuthenticodeSignature -LiteralPath $InstallerPath
+    if ($signature.Status -ne [System.Management.Automation.SignatureStatus]::Valid) {
+        throw "Installer Authenticode signature is not valid: $($signature.Status)"
+    }
+    $certificate = $signature.SignerCertificate
+    if ($null -eq $certificate) {
+        throw "Installer has no Authenticode signer certificate."
+    }
+    $eku = $certificate.Extensions |
+        Where-Object { $_.Oid.Value -eq '2.5.29.37' } | Select-Object -First 1
+    if ($null -eq $eku) {
+        throw "Installer signer certificate has no enhanced-key-usage extension."
+    }
+    $enhanced = New-Object System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension -ArgumentList $eku, $eku.Critical
+    if ('1.3.6.1.5.5.7.3.3' -notin @($enhanced.EnhancedKeyUsages | ForEach-Object { $_.Value })) {
+        throw "Installer signer certificate is not valid for code signing."
+    }
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $fingerprint = ([System.BitConverter]::ToString(
+            $sha256.ComputeHash($certificate.RawData)
+        )).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $sha256.Dispose()
+    }
+    return [pscustomobject]@{
+        CertificateSha256 = $fingerprint
+        Subject = $certificate.Subject
+    }
+}
+
+function Assert-TrustedInstallerSignature {
+    param(
+        [Parameter(Mandatory = $true)][string]$InstallerPath,
+        [Parameter(Mandatory = $true)]
+        [ValidatePattern('^[a-fA-F0-9]{64}$')]
+        [string]$TrustedCertificateSha256,
+        [Parameter(Mandatory = $true)][string]$TrustedPublisherSubject
+    )
+    $identity = Get-InstallerSignatureIdentity -InstallerPath $InstallerPath
+    if ($identity.CertificateSha256 -ne $TrustedCertificateSha256.ToLowerInvariant()) {
+        throw "Installer signer certificate is not the trusted release certificate."
+    }
+    if ($identity.Subject -ne $TrustedPublisherSubject) {
+        throw "Installer publisher subject is not the trusted release publisher."
+    }
+    return $identity
+}

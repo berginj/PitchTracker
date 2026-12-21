@@ -1,6 +1,6 @@
 # PitchTracker Windows Build Instructions
 
-**Last reviewed:** 2026-10-03
+**Last reviewed:** 2026-12-21
 
 These instructions create a local test artifact. They do not authorize release
 publication and do not prove clean-machine installation or physical accuracy.
@@ -33,13 +33,13 @@ python -m mypy . --no-incremental --show-error-codes
 python -m pytest
 ```
 
-Mypy is required on the canonical Python 3.13 job. The dependency vulnerability
-scan remains advisory; record its findings separately.
+Mypy is required on the canonical Python 3.13 job. Dependency auditing is a
+blocking release and CI gate on both supported Python versions.
 
 ## Build from a clean committed revision
 
 ```powershell
-.\build_installer.ps1 -Clean
+.\build_installer.ps1 -Clean -UnsignedTestBuild
 ```
 
 Expected outputs for application version 2.0.0:
@@ -110,7 +110,11 @@ The normal build script's `-SkipPyInstaller` option targets `dist\PitchTracker`;
 it does not select an isolated bundle. Retain the staged definition, build logs,
 source revision, GUI/worker hashes, dependency versions and smoke-test results
 with the isolated artifact. Local compilation and checksum generation do not
-sign an installer. Recompute the final checksum after signing before publication.
+authenticate an installer. `-UnsignedTestBuild` is only for local smoke testing.
+For a release, omit it and provide the signing certificate thumbprint, trusted
+certificate SHA-256, and exact publisher subject. The build fails unless
+Authenticode, the code-signing EKU, certificate, and publisher all match.
+Recompute the final checksum after signing.
 
 Use the explicit GUI smoke test with isolated state, without camera discovery or
 updater requests:
@@ -135,8 +139,8 @@ supported Windows matrix. Verify:
 - data retention/removal expectations; and
 - Windows security prompts and exact failures.
 
-Do not attach an installer to a release until these results and the SHA-256 are
-reviewed. Track smoke tests in
+Do not attach an installer to a release until these results, the trusted
+Authenticode identity, and the SHA-256 are reviewed. Track smoke tests in
 [issue #11](https://github.com/berginj/PitchTracker/issues/11).
 
 ## Publication

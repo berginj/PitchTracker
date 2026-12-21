@@ -46,7 +46,7 @@ jobs:
 
       - name: Build installer
         shell: pwsh
-        run: .\build_installer.ps1 -Clean
+        run: .\build_installer.ps1 -Clean -UnsignedTestBuild
 
       - name: Generate SHA-256 checksum
         shell: pwsh

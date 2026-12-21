@@ -1,6 +1,6 @@
 # PitchTracker Installation
 
-**Last reviewed:** 2026-10-06
+**Last reviewed:** 2026-12-21
 
 **Applies to:** v2.0.0 and current `main`
 
@@ -49,7 +49,7 @@ Developers need PyInstaller and Inno Setup 6:
 
 ```powershell
 python -m pip install -r requirements-dev.txt
-.\build_installer.ps1 -Clean
+.\build_installer.ps1 -Clean -UnsignedTestBuild
 ```
 
 Expected outputs:
@@ -69,9 +69,11 @@ Before running a published artifact:
 
 1. Confirm it is attached to the intended GitHub release.
 2. Confirm the filename and release tag agree.
-3. Verify the published SHA-256.
-4. Read the release's hardware and accuracy limitations.
-5. Retain the installer filename, checksum, Windows version, and security prompts
+3. Verify Windows reports a valid Authenticode signature from the documented
+   publisher and certificate fingerprint.
+4. Verify the published SHA-256 after signature verification.
+5. Read the release's hardware and accuracy limitations.
+6. Retain the installer filename, signer identity, checksum, Windows version, and security prompts
    in any smoke-test report.
 
 The packaged build is intended to include Python and runtime dependencies; a

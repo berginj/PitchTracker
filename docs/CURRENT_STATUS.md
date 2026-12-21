@@ -1,6 +1,6 @@
 # PitchTracker Current Status
 
-**Last updated:** 2026-10-29
+**Last updated:** 2026-12-21
 **Published release:** `v2.0.0` / internal app version `2.0.0`
 **Development status:** the October consolidation/remediation batch is implemented
 and validated in software. The October 5 software follow-ups have implementations
@@ -48,7 +48,7 @@ approved.
 | Release installer asset | Not currently attached to the GitHub release |
 | Development baseline | `main`; use the checked-out commit for exact provenance |
 | Test collection | Full Python 3.13 and 3.14 suites run in CI; use current CI output for the exact count |
-| Latest main CI validation | `718df19`: [CI run 39948301253](https://github.com/berginj/PitchTracker/actions/runs/39948301253) passed on Python 3.13/3.14, including native UVC and blocking dependency audits; use that run for exact counts and artifacts |
+| Latest main CI validation | `747453f`: [CI run 50840327147](https://github.com/berginj/PitchTracker/actions/runs/50840327147) passed on Python 3.13/3.14, including native UVC and blocking dependency audits; use that run for exact counts and artifacts |
 | Platform/closeout local validation | Python 3.13 and 3.14 each passed 1,942 tests with 45 optional skips; native ARM64 numerical tests passed 39/39, and each x64 client passed all three packaged ARM64 worker tests; mypy passed 823 files |
 | Follow-up local validation | `b101740`: Python 3.13 and 3.14 each passed 1,833 tests with 34 skips; final `597c267` passed 30 focused tests on each runtime; static gates passed |
 | Frozen artifact validation | Application source `597c267`: six source/frozen GUI and worker smoke tests passed with isolated state and camera checking disabled; see the October remediation record below |
@@ -60,6 +60,14 @@ The October bundle passes simulator GUI and frozen-worker smoke tests, and a
 fresh unsigned installer compiled successfully. The installer must be signed
 and smoke-tested on a clean Windows machine
 before it is attached to a refreshed release.
+
+The December consolidation makes source offline fitting/replay independent of
+the launch directory and reports blocked/cancelled batches truthfully. It also
+disables automatic installer execution by default and fails closed unless a
+download has both matching integrity metadata and valid Authenticode from the
+exact certificate/publisher pinned in the application. No signer is pinned yet,
+so in-app installer download/execution remains unavailable until release signing
+and clean-machine qualification are complete.
 
 Historical review documents under `docs/review/` retain their original dates and
 results. They are evidence archives, not current status. Current release work

@@ -1,6 +1,6 @@
 # PitchTracker Release Publication Checklist
 
-**Last reviewed:** 2026-07-22
+**Last reviewed:** 2026-12-21
 
 ## Current state
 
@@ -20,6 +20,8 @@ new semantic version after the checklist below is complete.
 - [ ] Required CI jobs pass on the exact release commit.
 - [ ] The installer is built from a clean tagged revision.
 - [ ] Windows 10 and Windows 11 clean-machine smoke tests pass.
+- [ ] Installer has valid Authenticode, code-signing EKU, and the exact
+      certificate fingerprint/publisher pinned in the application.
 - [ ] Installer filename, size, and SHA-256 are recorded and independently checked.
 - [ ] Release notes state the physical-validation and supported-hardware boundary.
 - [ ] No private recordings, calibration artifacts, secrets, or development caches
@@ -32,8 +34,9 @@ new semantic version after the checklist below is complete.
 3. Merge the release change through protected CI.
 4. Tag the exact merge commit and push the annotated tag.
 5. Build and smoke-test the installer from that tag.
-6. Prepare release notes and a checksum file.
-7. Publish with GitHub CLI or the GitHub release UI.
+6. Verify the signed installer against the pinned certificate and publisher.
+7. Prepare release notes and a checksum file generated after signing.
+8. Publish with GitHub CLI or the GitHub release UI.
 
 The repository helper enforces an existing semantic-version tag, refuses an
 existing release, and verifies the installer against the supplied checksum:
@@ -43,7 +46,9 @@ existing release, and verifies the installer against the supplied checksum:
   -Tag vX.Y.Z `
   -InstallerPath installer_output\PitchTracker-Setup-vX.Y.Z-stereo.exe `
   -ChecksumPath installer_output\PitchTracker-Setup-vX.Y.Z-stereo.exe.sha256 `
-  -NotesFile release_notes.md
+  -NotesFile release_notes.md `
+  -TrustedCertificateSha256 <64-hex-certificate-fingerprint> `
+  -TrustedPublisherSubject "CN=Reviewed Publisher"
 ```
 
 Example only, using placeholders intentionally:
@@ -63,6 +68,7 @@ gh release create vX.Y.Z `
 
 - Exact source commit and tag.
 - Installer filename and SHA-256.
+- Authenticode publisher subject and certificate SHA-256 fingerprint.
 - Supported Windows versions and clean-machine test matrix.
 - Hardware qualification state and operating envelope.
 - Explicit statement that automated tests do not validate physical accuracy.
