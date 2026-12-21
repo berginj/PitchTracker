@@ -1,6 +1,6 @@
 # PitchTracker Roadmap
 
-**Last reviewed:** 2026-10-29
+**Last reviewed:** 2026-12-21
 **Source of truth for open work:** this document and linked GitHub issues
 
 This roadmap separates completed software work from physical evidence that
@@ -190,6 +190,9 @@ checkout or Python environment.
 
 Acceptance evidence:
 
+- Published installers have valid Authenticode, code-signing EKU, and an exact
+  certificate fingerprint/publisher pinned in the application. Same-release
+  checksums remain integrity evidence, not publisher authentication.
 - Install, first launch, setup entry, simulator run, log creation, update check,
   uninstall, and reinstall all complete.
 - No repository-local calibration, ROI, recording, or cache data is bundled.

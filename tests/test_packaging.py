@@ -44,7 +44,7 @@ def test_proposed_release_workflow_builds_checksum_without_publishing():
     )
 
     assert "workflow_dispatch:" in workflow_text
-    assert "build_installer.ps1 -Clean" in workflow_text
+    assert "build_installer.ps1 -Clean -UnsignedTestBuild" in workflow_text
     assert "Get-FileHash" in workflow_text
     assert "gh release create" not in workflow_text
 
@@ -54,6 +54,14 @@ def test_local_installer_build_generates_checksum():
 
     assert "Get-FileHash" in script_text
     assert '".sha256"' in script_text or ".sha256" in script_text
+    assert "Assert-TrustedInstallerSignature" in script_text
+
+
+def test_release_publication_requires_trusted_authenticode_signature():
+    script_text = (ROOT / "create_github_release.ps1").read_text(encoding="utf-8")
+    assert "Assert-TrustedInstallerSignature" in script_text
+    assert "TrustedCertificateSha256" in script_text
+    assert "TrustedPublisherSubject" in script_text
 
 
 def test_installer_preserves_operator_data_and_uses_immutable_defaults():

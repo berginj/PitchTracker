@@ -6,7 +6,12 @@ param(
     [switch]$SkipPyInstaller = $false,
     [switch]$SkipInnoSetup = $false,
     [switch]$SkipNativeKernel = $false,
-    [switch]$CudaKernel = $false
+    [switch]$CudaKernel = $false,
+    [string]$SigningCertificateThumbprint = "",
+    [string]$TrustedCertificateSha256 = "",
+    [string]$TrustedPublisherSubject = "",
+    [string]$TimestampUrl = "https://timestamp.digicert.com",
+    [switch]$UnsignedTestBuild = $false
 )
 
 $ErrorActionPreference = "Stop"
@@ -170,6 +175,30 @@ if (-not $SkipInnoSetup) {
     $installerFile = Get-FreshInstallerArtifact -DefinitionPath (Join-Path $ScriptDir "installer.iss") `
         -OutputDirectory (Join-Path $ScriptDir "installer_output") -BuiltAfter $startTime
     $installerPath = $installerFile.FullName
+    if ($UnsignedTestBuild) {
+        Write-Warning "Unsigned test artifact: publication and updater execution are prohibited."
+    } else {
+        if (
+            [string]::IsNullOrWhiteSpace($SigningCertificateThumbprint) -or
+            [string]::IsNullOrWhiteSpace($TrustedCertificateSha256) -or
+            [string]::IsNullOrWhiteSpace($TrustedPublisherSubject)
+        ) {
+            throw "Signed builds require certificate thumbprint, SHA-256 fingerprint, and publisher subject. Use -UnsignedTestBuild only for local smoke testing."
+        }
+        $signtool = Get-Command signtool.exe -ErrorAction SilentlyContinue
+        if ($null -eq $signtool) {
+            throw "signtool.exe was not found. Install the Windows SDK."
+        }
+        & $signtool.Source sign /sha1 $SigningCertificateThumbprint /fd SHA256 `
+            /tr $TimestampUrl /td SHA256 $installerPath
+        if ($LASTEXITCODE -ne 0) {
+            throw "Authenticode signing failed."
+        }
+        Assert-TrustedInstallerSignature -InstallerPath $installerPath `
+            -TrustedCertificateSha256 $TrustedCertificateSha256 `
+            -TrustedPublisherSubject $TrustedPublisherSubject | Out-Null
+        $installerFile = Get-Item -LiteralPath $installerPath
+    }
     $installerSize = $installerFile.Length / 1MB
     $installerHash = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
     $checksumPath = "$installerPath.sha256"

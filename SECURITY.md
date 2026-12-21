@@ -34,10 +34,16 @@ Do not publish exploit details before coordinated disclosure.
 - Recordings, frames, manifests, calibration artifacts, logs, athlete data, and
   facility details are private by default.
 - The updater contacts the public GitHub Releases API.
+- A SHA-256 checksum delivered through the same release channel detects
+  corruption but does not authenticate the publisher. In-app execution requires
+  a valid Authenticode chain, the code-signing EKU, and an exact pinned
+  certificate fingerprint and publisher subject. With no configured pin, update
+  download/execution fails closed.
 - Optional cloud/TAG behavior must remain disabled unless explicitly enabled,
   authenticated, and configured.
-- Release installers require exact commit/tag provenance and SHA-256 verification.
+- Release installers require exact commit/tag provenance, Authenticode signing
+  by the pinned publisher, and SHA-256 verification.
 - Missing validation evidence must fail closed; it must not be converted into an
   assumed pass.
 
-Last reviewed: **2026-08-16**.
+Last reviewed: **2026-12-21**.

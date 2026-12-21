@@ -22,6 +22,13 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$NotesFile,
 
+    [Parameter(Mandatory = $true)]
+    [ValidatePattern('^[a-fA-F0-9]{64}$')]
+    [string]$TrustedCertificateSha256,
+
+    [Parameter(Mandatory = $true)]
+    [string]$TrustedPublisherSubject,
+
     [string]$Title = ""
 )
 
@@ -35,6 +42,9 @@ foreach ($path in @($InstallerPath, $ChecksumPath, $NotesFile)) {
 }
 
 Assert-InstallerReleaseVersion -Tag $Tag -ProductVersion (Get-Item -LiteralPath $InstallerPath).VersionInfo.ProductVersion
+Assert-TrustedInstallerSignature -InstallerPath $InstallerPath `
+    -TrustedCertificateSha256 $TrustedCertificateSha256 `
+    -TrustedPublisherSubject $TrustedPublisherSubject | Out-Null
 
 gh auth status | Out-Null
 if ($LASTEXITCODE -ne 0) {

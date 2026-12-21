@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (main, 2026-07-22)
+## Unreleased (main, 2026-12-21)
 
 ### Evidence and field robustness
 
@@ -16,6 +16,10 @@
 - Added content-addressed setup-system snapshots and fail-closed validated
   configuration eligibility.
 - Added validated-pair-first camera recommendation with capability-based fallback.
+- Made offline fitting/replay workers independent of the caller's launch
+  directory and added truthful blocked/cancelled batch outcomes.
+- Disabled automatic update installation by default and required valid
+  Authenticode plus an exact pinned signer before downloaded installers can run.
 
 ### Validation
 
