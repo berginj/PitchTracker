@@ -1,17 +1,10 @@
 """Generate analysis reports in various formats."""
 
-import base64
-from io import BytesIO
 from pathlib import Path
 import json
 
-import matplotlib
-
-matplotlib.use("Agg")  # Non-interactive backend
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-
-from .schemas import PatternAnalysisReport  # noqa: E402
+from .report_charts import ChartPoint, movement_chart, strike_zone_chart, velocity_chart
+from .schemas import PatternAnalysisReport
 
 
 def generate_json_report(report: PatternAnalysisReport, output_path: Path) -> None:
@@ -29,116 +22,28 @@ def generate_json_report(report: PatternAnalysisReport, output_path: Path) -> No
 
 def _create_velocity_chart(report: PatternAnalysisReport) -> str:
     """Create velocity analysis chart and return as base64 PNG."""
-    fig, ax = plt.subplots(figsize=(8, 5))
-
-    # Extract velocity data from classifications
     velocities = [c.features.get("speed_mph", 0) for c in report.pitch_classifications]
-    pitch_numbers = list(range(1, len(velocities) + 1))
-
-    ax.plot(pitch_numbers, velocities, marker="o", linewidth=2, markersize=6)
-    ax.set_xlabel("Pitch Number", fontsize=12)
-    ax.set_ylabel("Velocity (mph)", fontsize=12)
-    ax.set_title("Velocity Analysis", fontsize=14, fontweight="bold")
-    ax.grid(True, alpha=0.3)
-
-    # Save to base64
-    buf = BytesIO()
-    fig.savefig(buf, format="png", dpi=100, bbox_inches="tight")
-    buf.seek(0)
-    img_base64 = base64.b64encode(buf.read()).decode("utf-8")
-    plt.close(fig)
-
-    return f"data:image/png;base64,{img_base64}"
+    return velocity_chart(velocities)
 
 
 def _create_movement_chart(report: PatternAnalysisReport) -> str:
     """Create movement profile chart and return as base64 PNG."""
-    fig, ax = plt.subplots(figsize=(8, 6))
-
-    # Extract movement data by pitch type
-    pitch_types: dict[str, dict[str, list[float]]] = {}
-    for i, classification in enumerate(report.pitch_classifications):
-        pitch_type = classification.heuristic_type
-        run_in = classification.features.get("run_in", 0)
-        rise_in = classification.features.get("rise_in", 0)
-
-        if pitch_type not in pitch_types:
-            pitch_types[pitch_type] = {"run": [], "rise": []}
-
-        pitch_types[pitch_type]["run"].append(run_in)
-        pitch_types[pitch_type]["rise"].append(rise_in)
-
-    # Plot each pitch type with different color
-    colors = [
-        "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
-        "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
-    ]
-    for idx, (pitch_type, data) in enumerate(pitch_types.items()):
-        ax.scatter(data["run"], data["rise"], label=pitch_type, s=100, alpha=0.6, color=colors[idx % len(colors)])
-
-    ax.set_xlabel("Horizontal Break (in)", fontsize=12)
-    ax.set_ylabel("Vertical Break (in)", fontsize=12)
-    ax.set_title("Movement Profile", fontsize=14, fontweight="bold")
-    ax.axhline(y=0, color="k", linestyle="--", alpha=0.3)
-    ax.axvline(x=0, color="k", linestyle="--", alpha=0.3)
-    ax.legend()
-    ax.grid(True, alpha=0.3)
-
-    # Save to base64
-    buf = BytesIO()
-    fig.savefig(buf, format="png", dpi=100, bbox_inches="tight")
-    buf.seek(0)
-    img_base64 = base64.b64encode(buf.read()).decode("utf-8")
-    plt.close(fig)
-
-    return f"data:image/png;base64,{img_base64}"
+    return movement_chart([ChartPoint(c.features.get("run_in", 0), c.features.get("rise_in", 0), c.heuristic_type)
+                           for c in report.pitch_classifications])
 
 
 def _create_strike_zone_heatmap(report: PatternAnalysisReport) -> str:
     """Create strike zone heatmap and return as base64 PNG."""
-    fig, ax = plt.subplots(figsize=(6, 6))
-
-    # Create 3x3 heatmap
-    heatmap_data = np.zeros((3, 3))
-
-    # Extract zone data from pitch classifications
+    heatmap_data = [[0] * 3 for _ in range(3)]
     for classification in report.pitch_classifications:
         zone_row = classification.features.get("zone_row", None)
         zone_col = classification.features.get("zone_col", None)
-
-        # If zone data is available, increment the corresponding cell
         if zone_row is not None and zone_col is not None:
             row_idx = int(zone_row)
             col_idx = int(zone_col)
-            # Validate indices are within bounds
             if 0 <= row_idx < 3 and 0 <= col_idx < 3:
-                heatmap_data[row_idx, col_idx] += 1
-
-    im = ax.imshow(heatmap_data, cmap="YlOrRd", interpolation="nearest", vmin=0, vmax=max(1, heatmap_data.max()))
-
-    # Add text annotations
-    for i in range(3):
-        for j in range(3):
-            ax.text(j, i, str(int(heatmap_data[i, j])), ha="center", va="center", color="black", fontsize=14)
-
-    ax.set_xticks([0, 1, 2])
-    ax.set_yticks([0, 1, 2])
-    ax.set_xticklabels(["Outside", "Middle", "Inside"])
-    ax.set_yticklabels(["High", "Middle", "Low"])
-    ax.set_title("Strike Zone Distribution", fontsize=14, fontweight="bold")
-
-    # Add colorbar
-    cbar = plt.colorbar(im, ax=ax)
-    cbar.set_label("Pitch Count", rotation=270, labelpad=15)
-
-    # Save to base64
-    buf = BytesIO()
-    fig.savefig(buf, format="png", dpi=100, bbox_inches="tight")
-    buf.seek(0)
-    img_base64 = base64.b64encode(buf.read()).decode("utf-8")
-    plt.close(fig)
-
-    return f"data:image/png;base64,{img_base64}"
+                heatmap_data[2 - row_idx][col_idx] += 1
+    return strike_zone_chart(heatmap_data)
 
 
 def generate_html_report(report: PatternAnalysisReport, output_path: Path) -> None:

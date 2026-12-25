@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Mapping, Optional, Protocol
+from typing import Mapping, Optional
 
-import numpy as np
 from PySide6 import QtCore, QtWidgets
 
+from .chart_widgets import AnalyticsChart, ChartSeries
 from .comparison_data import PitcherStats, format_metric
 from ui.themes import get_style_manager, polish_form_controls
-
-
-class ChartCanvas(Protocol):
-    def draw(self) -> None: ...
 
 
 class PitcherComparisonCard(QtWidgets.QFrame):
@@ -102,21 +98,17 @@ class PitcherComparisonCard(QtWidgets.QFrame):
 
 
 class ComparisonChartPresenter:
-    """Render comparison data into the dashboard's matplotlib figures."""
+    """Render comparison data into the dashboard's Qt charts."""
 
     def __init__(
         self,
         theme,
-        velocity_figure,
-        velocity_canvas: ChartCanvas,
-        accuracy_figure,
-        accuracy_canvas: ChartCanvas,
+        velocity_chart: AnalyticsChart,
+        accuracy_chart: AnalyticsChart,
     ) -> None:
         self._theme = theme
-        self._velocity_figure = velocity_figure
-        self._velocity_canvas = velocity_canvas
-        self._accuracy_figure = accuracy_figure
-        self._accuracy_canvas = accuracy_canvas
+        self._velocity_chart = velocity_chart
+        self._accuracy_chart = accuracy_chart
 
     def update(self, stats_by_id: Mapping[str, PitcherStats]) -> None:
         """Refresh both charts from the ordered pitcher mapping."""
@@ -124,85 +116,15 @@ class ComparisonChartPresenter:
         self._update_velocity(stats)
         self._update_accuracy(stats)
 
-    def _prepare_axis(self, figure, canvas: ChartCanvas, has_data: bool):
-        figure.clear()
-        axis = figure.add_subplot(111)
-        axis.set_facecolor(self._theme.chart_background)
-        axis.tick_params(colors=self._theme.text_muted)
-        axis.spines["bottom"].set_color(self._theme.border_glass)
-        axis.spines["left"].set_color(self._theme.border_glass)
-        axis.spines["top"].set_visible(False)
-        axis.spines["right"].set_visible(False)
-        if not has_data:
-            axis.text(
-                0.5,
-                0.5,
-                "Add pitchers to compare",
-                ha="center",
-                va="center",
-                color=self._theme.text_muted,
-                transform=axis.transAxes,
-            )
-            canvas.draw()
-        return axis
-
     def _update_velocity(self, stats: list[PitcherStats]) -> None:
-        axis = self._prepare_axis(self._velocity_figure, self._velocity_canvas, bool(stats))
-        if not stats:
-            return
         names = [item.display_name for item in stats]
-        positions = np.arange(len(names))
-        width = 0.35
-        axis.bar(
-            positions - width / 2,
-            [item.avg_velocity if item.avg_velocity is not None else np.nan for item in stats],
-            width,
-            label="Avg",
-            color=self._theme.chart_blue,
-            alpha=0.8,
-        )
-        axis.bar(
-            positions + width / 2,
-            [item.max_velocity if item.max_velocity is not None else np.nan for item in stats],
-            width,
-            label="Max",
-            color=self._theme.chart_green,
-            alpha=0.8,
-        )
-        self._finish_axis(axis, names, "Velocity (mph)")
-        for position, item in enumerate(stats):
-            if item.avg_velocity is None and item.max_velocity is None:
-                axis.text(position, .05, "Unavailable", transform=axis.get_xaxis_transform(), ha="center", fontsize=9)
-        axis.legend(loc="upper right", fontsize=self._theme.font_size_caption)
-        self._velocity_figure.tight_layout()
-        self._velocity_canvas.draw()
+        series = [ChartSeries("Avg", tuple(item.avg_velocity for item in stats), self._theme.chart_blue),
+                  ChartSeries("Max", tuple(item.max_velocity for item in stats), self._theme.chart_green)]
+        self._velocity_chart.set_bars(names, series, ylabel="Velocity (mph)", empty="Add pitchers to compare")
 
     def _update_accuracy(self, stats: list[PitcherStats]) -> None:
-        axis = self._prepare_axis(self._accuracy_figure, self._accuracy_canvas, bool(stats))
-        if not stats:
-            return
         names = [item.display_name for item in stats]
-        strike_pcts = [item.avg_strike_pct * 100 if item.avg_strike_pct is not None else np.nan for item in stats]
-        colors = [self._accuracy_color(percent) for percent in strike_pcts]
-        positions = np.arange(len(names))
-        axis.bar(positions, strike_pcts, color=colors, alpha=0.8)
-        self._finish_axis(axis, names, "Session mean strike %")
-        for position, item in enumerate(stats):
-            if item.avg_strike_pct is None:
-                axis.text(position, .05, "Unavailable", transform=axis.get_xaxis_transform(), ha="center", fontsize=9)
-        self._accuracy_figure.tight_layout()
-        self._accuracy_canvas.draw()
-
-    def _finish_axis(self, axis, names: list[str], ylabel: str) -> None:
-        positions = np.arange(len(names))
-        axis.set_ylabel(ylabel, color=self._theme.text_muted, fontsize=self._theme.font_size_caption)
-        axis.set_xticks(positions)
-        axis.set_xticklabels(
-            names,
-            rotation=45,
-            ha="right",
-            fontsize=self._theme.font_size_caption,
-        )
-
-    def _accuracy_color(self, percent: float) -> str:
-        return str(self._theme.chart_blue)
+        values = tuple(item.avg_strike_pct * 100 if item.avg_strike_pct is not None else None for item in stats)
+        series = [ChartSeries("Strike %", values, self._theme.chart_blue)]
+        self._accuracy_chart.set_bars(names, series, ylabel="Session mean strike %", empty="Add pitchers to compare",
+                                      maximum=100)

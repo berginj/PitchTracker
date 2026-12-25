@@ -1,9 +1,13 @@
 """Integration tests for pattern detection system."""
 
+import base64
 import json
 import tempfile
 import unittest
 from pathlib import Path
+
+import cv2
+import numpy as np
 
 from analysis.pattern_detection.detector import PatternDetector
 
@@ -379,6 +383,13 @@ class TestPatternDetectionIntegration(unittest.TestCase):
 
         # Check for embedded charts (base64 images)
         self.assertIn("data:image/png;base64,", html_content)
+        for part in html_content.split("data:image/png;base64,")[1:]:
+            encoded = part.split('"', 1)[0]
+            image = cv2.imdecode(np.frombuffer(base64.b64decode(encoded), dtype=np.uint8), cv2.IMREAD_COLOR)
+            self.assertIsNotNone(image)
+            self.assertGreater(image.shape[0], 100)
+            self.assertGreater(image.shape[1], 100)
+            self.assertGreater(len(np.unique(image.reshape(-1, 3), axis=0)), 2)
 
 
 if __name__ == "__main__":

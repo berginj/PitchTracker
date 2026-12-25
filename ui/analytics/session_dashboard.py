@@ -8,16 +8,9 @@ import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from app.contracts import PitchSummary, measurement_is_usable
+from ui.analytics.chart_widgets import AnalyticsChart, ChartSeries
 from ui.measurement_presentation import displayed_speed, recorded_outcome, recorded_status, speed_provenance
 from ui.themes import build_dialog_header, get_style_manager, style_data_table
-
-try:
-    from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
-    from matplotlib.figure import Figure
-except ImportError:
-    HAS_MATPLOTLIB = False
-else:
-    HAS_MATPLOTLIB = True
 
 
 class StatCard(QtWidgets.QFrame):
@@ -65,18 +58,12 @@ class SessionDashboard(QtWidgets.QWidget):
         layout.addWidget(self._coverage)
         self._tabs = QtWidgets.QTabWidget()
         self._tabs.setAccessibleName("Session analytics views")
-        if HAS_MATPLOTLIB:
-            self._velocity_figure = Figure(figsize=(6, 3), dpi=100)
-            self._velocity_canvas = FigureCanvas(self._velocity_figure)
-            self._velocity_canvas.setMinimumSize(0, 120)
-            self._velocity_canvas.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored,
-                                                QtWidgets.QSizePolicy.Policy.Expanding)
-            self._velocity_canvas.setAccessibleName("Recorded speed chart; equivalent values in Pitch table")
-            self._tabs.addTab(self._velocity_canvas, "Speed (mph)")
-        else:
-            label = QtWidgets.QLabel("Chart unavailable: matplotlib is not installed. Use the Pitch table.")
-            label.setWordWrap(True)
-            self._tabs.addTab(label, "Speed (mph)")
+        self._velocity_chart = AnalyticsChart()
+        self._velocity_chart.setMinimumSize(0, 120)
+        self._velocity_chart.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored,
+                                           QtWidgets.QSizePolicy.Policy.Expanding)
+        self._velocity_chart.setAccessibleName("Recorded speed chart; equivalent values in Pitch table")
+        self._tabs.addTab(self._velocity_chart, "Speed (mph)")
         self._heat_map_grid = HeatMapGrid()
         self._tabs.addTab(self._heat_map_grid, "Zone counts")
         self._table = QtWidgets.QTableWidget(0, 7)
@@ -132,28 +119,14 @@ class SessionDashboard(QtWidgets.QWidget):
                 self._table.setItem(row, col, QtWidgets.QTableWidgetItem(value))
 
     def _update_velocity_chart(self) -> None:
-        if not HAS_MATPLOTLIB:
-            return
-        self._velocity_figure.clear()
-        ax = self._velocity_figure.add_subplot(111)
-        ax.set_facecolor(self._theme.chart_background)
-        self._velocity_figure.patch.set_facecolor(self._theme.surface_base)
-        ax.tick_params(colors=self._theme.text_secondary)
-        ax.spines[["top", "right"]].set_visible(False)
         sources = list(dict.fromkeys(speed_provenance(p) for p in self._pitches if displayed_speed(p) is not None))
         colors = (self._theme.chart_blue, self._theme.chart_green, self._theme.chart_orange)
+        series = []
         for index, source in enumerate(sources):
-            values = [displayed_speed(p) if speed_provenance(p) == source else None for p in self._pitches]
-            ax.plot(range(1, len(values) + 1), [v if v is not None else np.nan for v in values],
-                    marker="o", color=colors[index % len(colors)], label=source)
-        if sources:
-            ax.legend(fontsize=9)
-        else:
-            ax.text(.5, .5, "No eligible speed data", transform=ax.transAxes, ha="center", color=self._theme.text_secondary)
-        ax.set_xlabel("Recorded pitch number (gaps retained)")
-        ax.set_ylabel("Speed (mph)")
-        self._velocity_figure.tight_layout()
-        self._velocity_canvas.draw()
+            values = tuple(displayed_speed(p) if speed_provenance(p) == source else None for p in self._pitches)
+            series.append(ChartSeries(source, values, colors[index % len(colors)]))
+        self._velocity_chart.set_lines(series, xlabel="Recorded pitch number (gaps retained)",
+                                       ylabel="Speed (mph)", empty="No eligible speed data")
 
 
 class HeatMapGrid(QtWidgets.QTableWidget):

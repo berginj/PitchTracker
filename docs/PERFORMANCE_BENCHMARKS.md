@@ -540,7 +540,9 @@ pip install psutil
 
 ### Benchmark Visualization
 
-**Generate charts from results:**
+**Generate optional charts from results:** this example uses Matplotlib, which is
+not required by the application. Install it separately with
+`python -m pip install matplotlib` before running the example.
 ```python
 import matplotlib.pyplot as plt
 import json
