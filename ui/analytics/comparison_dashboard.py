@@ -9,18 +9,11 @@ from typing import Dict, List, Optional, Tuple
 
 from PySide6 import QtCore, QtWidgets
 
-try:
-    from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
-    from matplotlib.figure import Figure
-
-    HAS_MATPLOTLIB = True
-except ImportError:
-    HAS_MATPLOTLIB = False
-
 from analysis.trend_analyzer import TrendAnalyzer
 from log_config.logger import get_logger
 from ui.themes import apply_standard_layout, polish_form_controls, show_message_dialog, style_data_table
 
+from .chart_widgets import AnalyticsChart
 from .comparison_data import PitcherStats, export_comparison_csv, load_pitcher_stats, format_metric
 from .comparison_presentation import ComparisonChartPresenter, PitcherComparisonCard
 from ui.themes.secondary_helpers import secondary_content
@@ -120,27 +113,18 @@ class ComparisonDashboard(QtWidgets.QWidget):
         return widget
 
     def _build_charts_section(self) -> QtWidgets.QWidget:
-        if not HAS_MATPLOTLIB:
-            widget = QtWidgets.QWidget()
-            layout = QtWidgets.QHBoxLayout(widget)
-            layout.addWidget(self._build_chart_placeholder("Velocity chart requires matplotlib"))
-            layout.addWidget(self._build_chart_placeholder("Accuracy chart requires matplotlib"))
-            return widget
-
-        velocity_frame, self._velocity_figure, self._velocity_canvas = self._build_chart(
+        velocity_frame, self._velocity_chart = self._build_chart(
             "VELOCITY COMPARISON",
             "Velocity comparison chart",
         )
-        accuracy_frame, self._accuracy_figure, self._accuracy_canvas = self._build_chart(
+        accuracy_frame, self._accuracy_chart = self._build_chart(
             "STRIKE % COMPARISON",
             "Strike percentage comparison chart",
         )
         self._chart_presenter = ComparisonChartPresenter(
             self._theme,
-            self._velocity_figure,
-            self._velocity_canvas,
-            self._accuracy_figure,
-            self._accuracy_canvas,
+            self._velocity_chart,
+            self._accuracy_chart,
         )
 
         splitter = QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
@@ -152,37 +136,25 @@ class ComparisonDashboard(QtWidgets.QWidget):
         splitter.setStretchFactor(1, 1)
         return splitter
 
-    def _build_chart(self, title_text: str, accessible_name: str):
+    def _build_chart(self, title_text: str, accessible_name: str) -> tuple[QtWidgets.QFrame, AnalyticsChart]:
         frame = QtWidgets.QFrame()
         frame.setObjectName("chart_container")
         frame.setAccessibleName(accessible_name)
         title = QtWidgets.QLabel(title_text)
         title.setObjectName("chart_title")
 
-        figure = Figure(figsize=(5, 3), dpi=100)
-        figure.patch.set_facecolor(self._theme.chart_background)
-        canvas = FigureCanvas(figure)
-        canvas.setMinimumHeight(self._theme.button_height_lg * 4)
-        canvas.setMinimumWidth(0)
-        canvas.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Expanding)
-        canvas.setAccessibleName(accessible_name + "; equivalent values in Table")
+        chart = AnalyticsChart()
+        chart.setMinimumHeight(self._theme.button_height_lg * 4)
+        chart.setMinimumWidth(0)
+        chart.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Expanding)
+        chart.setAccessibleName(accessible_name + "; equivalent values in Table")
         self._style_manager.style_panel(frame)
         self._style_manager.style_label(title, "sectionTitle")
 
         layout = QtWidgets.QVBoxLayout(frame)
         layout.addWidget(title)
-        layout.addWidget(canvas, 1)
-        return frame, figure, canvas
-
-    def _build_chart_placeholder(self, text: str) -> QtWidgets.QFrame:
-        frame = QtWidgets.QFrame()
-        frame.setObjectName("chart_container")
-        placeholder = QtWidgets.QLabel(text)
-        placeholder.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        placeholder.setMinimumHeight(self._theme.button_height_lg * 4)
-        layout = QtWidgets.QVBoxLayout(frame)
-        layout.addWidget(placeholder)
-        return frame
+        layout.addWidget(chart, 1)
+        return frame, chart
 
     def _build_export_section(self) -> QtWidgets.QWidget:
         widget = QtWidgets.QWidget()

@@ -4,12 +4,12 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock
 
-import numpy as np
 import pytest
 from PySide6 import QtCore, QtWidgets
 
 from app.contracts import PitchSummary, SessionSummary
 from contracts.measurements import SpeedMeasurement
+from ui.analytics.chart_widgets import AnalyticsChart, ChartSeries
 from ui.analytics.session_dashboard import SessionDashboard
 from ui.analytics.comparison_dashboard import ComparisonDashboard
 from ui.analytics.comparison_data import export_comparison_csv, load_pitcher_stats
@@ -39,9 +39,11 @@ def test_analytics_retains_failed_rows_and_chart_gaps(qtbot):
     # Canonical bottom-left and top-right are not normalized from 1-based indices.
     assert dashboard._heat_map_grid.item(2, 0).text() == "1"
     assert dashboard._heat_map_grid.item(0, 2).text() == "1"
-    line = dashboard._velocity_figure.axes[0].lines[0]
-    assert list(line.get_xdata()) == [1, 2, 3, 4]
-    assert np.isnan(line.get_ydata()[1])
+    chart = dashboard._velocity_chart
+    assert isinstance(chart, AnalyticsChart)
+    assert chart.series_data[0].values == (70, None, 70, None)
+    assert chart.chart().series()[0].count() == 1
+    assert chart.chart().series()[1].count() == 1
     assert dashboard._avg_velocity_card.value_label.text() == "Unavailable"  # unmatched source/reference on pitch 4
     assert dashboard._pitches == pitches  # presentation never edits summaries
 
@@ -56,13 +58,27 @@ def test_no_eligible_results_are_never_zero_speed_or_ball_rate(qtbot, pitches):
     assert "0 balls" in dashboard._coverage.text()
 
 
-def test_missing_chart_dependency_keeps_table(qtbot, monkeypatch):
-    monkeypatch.setattr("ui.analytics.session_dashboard.HAS_MATPLOTLIB", False)
+def test_qt_chart_keeps_table_for_empty_data(qtbot):
     dashboard = SessionDashboard()
     qtbot.addWidget(dashboard)
     dashboard.load_session("Partial", "", [pitch()])
     assert dashboard._table.item(0, 1).text() == "70.0"
-    assert "matplotlib" in dashboard._tabs.widget(0).text()
+    assert dashboard._tabs.widget(0) is dashboard._velocity_chart
+    dashboard.load_session("Empty", "", [])
+    assert dashboard._velocity_chart.chart().title() == "No eligible speed data"
+
+
+def test_qt_chart_preserves_missing_bars_and_separate_line_segments(qtbot):
+    chart = AnalyticsChart()
+    qtbot.addWidget(chart)
+    chart.set_lines([ChartSeries("speed", (70, None, 71), "#123456")],
+                    xlabel="Pitch", ylabel="Speed", empty="No data")
+    assert [item.count() for item in chart.chart().series()] == [1, 1]
+    chart.set_bars(["Known", "Missing"], [ChartSeries("speed", (70, None), "#123456")],
+                   ylabel="Speed", empty="No data")
+    assert chart.chart().title() == "Unavailable: Missing"
+    assert chart.chart().series()[0].barSets()[0].at(1) == 0
+    assert chart.series_data[0].values == (70, None)
 
 
 def test_comparison_has_no_fabricated_measurements_and_exports_unavailable(qtbot, tmp_path):

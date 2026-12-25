@@ -44,6 +44,7 @@ hiddenimports = [
     'PySide6.QtCore',
     'PySide6.QtGui',
     'PySide6.QtWidgets',
+    'PySide6.QtCharts',
     'numpy',
     'cv2',
     'yaml',
@@ -98,7 +99,8 @@ excludes = [
     'pstats',
 
     # Large optional dependencies
-    'PIL.ImageQt',  # Qt image plugin (not needed)
+    'matplotlib',
+    'PIL',
 ]
 
 # Analysis

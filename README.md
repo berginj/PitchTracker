@@ -1,69 +1,54 @@
 # PitchTracker
 
-PitchTracker is a Windows desktop app that uses two cameras to track baseball
-and softball pitches. It shows the operator what was captured, what the system
-could measure, and which results are uncertain.
+**Evidence-first pitch tracking for baseball and softball.** PitchTracker is a
+Windows desktop app for exploring what two cameras can measure: paired video,
+3D pitch trajectories when evidence permits, and the diagnostics behind each
+result. It makes missing or rejected measurements visible instead of hiding
+them.
 
-## Current status
+[Quick start](docs/QUICK_START.md) · [Latest release](https://github.com/berginj/PitchTracker/releases/latest) ·
+[Current status](docs/CURRENT_STATUS.md) · [Help test](docs/TESTING_NEEDED.md) ·
+[Report a problem](SUPPORT.md) · [Apache-2.0 license](LICENSE)
 
-The software is ready for simulator use and controlled engineering tests.
-Physical speed and plate-location accuracy are **not validated for public
-claims**. The current public `v2.0.0` release has no installer asset, so the
-supported public path is running from source.
+## Status at a glance
 
-See [Current Status](docs/CURRENT_STATUS.md) for the latest test, release, and
-hardware evidence. See the [glossary](docs/GLOSSARY.md) if terms such as
-“global shutter,” “stereo,” or “setup snapshot” are unfamiliar.
+- **Ready to explore:** simulator and controlled engineering tests; no cameras
+  are required to try the simulator.
+- **Not yet validated:** physical speed or plate-location accuracy. Software
+  tests do not establish real-world measurement accuracy.
+- **Latest public release:** [`v2.0.0`](https://github.com/berginj/PitchTracker/releases/tag/v2.0.0)
+  has no installer asset. Run from source; the older v1.5 pilot installer is not
+  the current v2 build.
 
-## Choose your path
+See [Current Status](docs/CURRENT_STATUS.md) for software, release and hardware
+evidence, and the [Roadmap](docs/ROADMAP.md) for open work.
 
-- **Try the simulator:** follow [Quick Start](docs/QUICK_START.md). No cameras
-  are required.
-- **Run the desktop app:** follow [Installation](README_INSTALL.md) and the
-  [operator runbook](docs/OPERATOR_RUNBOOK.md).
-- **Test cameras or field accuracy:** start with [Testing Help Needed](docs/TESTING_NEEDED.md).
-- **Contribute code or documentation:** read [Contributing](CONTRIBUTING.md).
-- **Report a problem:** use [Support](SUPPORT.md) and choose the appropriate
-  issue form.
+## See the workspace
+
+![PitchTracker Live workspace showing Latest Pitch, a synthetic camera schematic and a recent-pitch list](assets/workspace-live.png)
+
+Actual Windows/PySide6 workspace captured offscreen with synthetic pitch data and
+a schematic preview; no camera, recording or athlete data was used. The values
+are illustrative, not physical measurements.
 
 ## What the app does
 
+| Surface | What it is for |
+|---|---|
+| **Live** | Latest Pitch, Session Trends and Games; explicit capture/recording controls and measurement provenance. |
+| **Sessions** | Replay local recordings and inspect pitch evidence and diagnostics, including unavailable or rejected results. |
+| **Players** | Browse the local roster and manage active-pitcher attribution separately from historical review. |
+| **Setup** | Qualify a camera pair and build saved rig/calibration evidence; physical exposure synchronization still needs independent timing evidence. |
+
 The current development priority is local measurement research. Review mode
 includes **Tools > Measurement Validation** for evidence inspection, shadow case
-editing, and independent comparisons. See [Desktop Measurement Research](docs/MEASUREMENT_RESEARCH.md).
-
-1. Helps an operator select and qualify a camera pair.
-2. Captures paired views of the pitch lane; physical exposure synchronization
-   requires independent timing evidence.
-3. Finds ball candidates and reconstructs a 3D trajectory when the evidence is
-   sufficient.
-4. Records replayable video, observations, decisions, and quality diagnostics.
-5. Presents coaching and review information without hiding missing or rejected
-   measurements.
-
-Automated tests use simulated and synthetic inputs. They prove software
-behavior; they do not prove real-world measurement accuracy.
-
-## What is and is not validated
-
-The project currently has software coverage for setup contracts, capture and
-tracking behavior, evidence recording, replay, and validation gates. It does
-not yet have an independently reviewed physical confirmation dataset for speed
-or plate-location accuracy.
-
-Do not describe a camera model, trajectory mode, or measurement error bound as
-validated unless an active physical-validation approval explicitly covers the
-exact rig, software, environment, protocol, and dataset.
+editing and independent comparisons. See [Desktop Measurement Research](docs/MEASUREMENT_RESEARCH.md).
 
 ## Run from source
 
-Requirements:
-
-- Windows 10 or 11;
-- Python 3.14 recommended (Python 3.13 requires C++ Build Tools for the pinned
-  PyYAML dependency; see [Installation](README_INSTALL.md));
-- no cameras for simulator development;
-- two matching, qualified global-shutter UVC cameras for field testing.
+Use Windows 10 or 11. Python 3.14 is recommended; Python 3.13 requires
+Microsoft C++ Build Tools for the pinned PyYAML dependency. See
+[Installation](README_INSTALL.md) for details.
 
 ```powershell
 git clone https://github.com/berginj/PitchTracker.git
@@ -74,14 +59,16 @@ python -m pip install -r requirements.txt
 python launcher.py --backend sim
 ```
 
-For a camera-backed run, use the same launcher after setup, or run:
+The simulator skips camera validation. For a camera-backed run after qualifying
+the pair, use the same launcher with the UVC backend:
 
 ```powershell
-.\run.ps1 -Backend uvc
+python launcher.py --backend uvc
 ```
 
-Simulator startup skips camera validation. The standalone `setup_validator.py`
-opens physical cameras; reserve it for an operator-initiated hardware check.
+The standalone `setup_validator.py` opens physical cameras; reserve it for an
+operator-initiated hardware check. See the [operator runbook](docs/OPERATOR_RUNBOOK.md)
+before field use.
 
 Most automated tests do not require cameras. Install the test dependencies first:
 
@@ -92,36 +79,33 @@ python -m pytest -q
 
 ## Setup workflow
 
-The guided setup has ten stages:
+The [guided setup](docs/GUIDED_SETUP.md) has five stages:
 
-1. Select cameras.
-2. Verify paired preview.
-3. Qualify synchronization.
-4. Lock and verify focus and exposure controls.
-5. Validate image overlap.
-6. Compute coarse rectification.
-7. Optionally refine with ChArUco.
-8. Align camera coordinates to the measured field fixture.
-9. Persist the rig profile and setup snapshot.
-10. Review the quality report and blockers.
+1. **Cameras:** select and save the pair, capture mode and controls.
+2. **Image checks:** verify pairing/cadence, focus, controls, overlap and coarse alignment.
+3. **Calibration:** verify a compatible saved calibration or collect ChArUco pairs.
+4. **Field and regions:** mark surveyed targets and draw regions in both views.
+5. **Ready:** resolve blockers and finish setup to publish the rig profile and snapshot.
 
-Completing the wizard does not establish physical accuracy. The setup snapshot,
-calibration artifacts, physical approval, current preflight, and pitch evidence
-must remain eligible.
+Completing setup does not establish physical accuracy. The setup snapshot,
+calibration artifacts, physical approval, current preflight and pitch evidence
+must remain eligible. Do not describe a camera model, trajectory mode or
+measurement error bound as validated unless an active physical-validation
+approval covers the exact rig, software, environment, protocol and dataset.
 
 ## Hardware testing
 
-Field testing requires a rigid mount, two matching cameras with stable
-identities, a verified target capture mode, and an independent calibrated
-reference device for accuracy claims. Read the [testing guide](docs/TESTING_NEEDED.md)
-before collecting data. It explains what each test needs, what to record, and
-how to keep development data separate from confirmation data.
+Field testing requires a rigid mount, two matching global-shutter UVC cameras
+with stable identities, a verified target capture mode and an independent
+calibrated reference device for accuracy claims. Read [Testing Help Needed](docs/TESTING_NEEDED.md)
+before collecting data. It explains what to record and how to separate
+development from confirmation data.
 
 ## Privacy and safety
 
 Frames, recordings, calibration files, logs, athlete information, and facility
 details may be sensitive. Keep them local by default. Public reports should use
-anonymized summaries, hashes, and filenames—not athlete media, raw serials,
+anonymized summaries, hashes and filenames—not athlete media, raw serials,
 private paths, or secrets.
 
 ## Documentation map
@@ -129,9 +113,6 @@ private paths, or secrets.
 - [Documentation index](docs/README.md)
 - [Quick Start](docs/QUICK_START.md)
 - [Glossary](docs/GLOSSARY.md)
-- [Current Status](docs/CURRENT_STATUS.md)
-- [Roadmap](docs/ROADMAP.md)
-- [Testing Help Needed](docs/TESTING_NEEDED.md)
 - [Operator runbook](docs/OPERATOR_RUNBOOK.md)
 - [Physical validation checklist](docs/PHYSICAL_VALIDATION_EXECUTION_CHECKLIST.md)
 - [Architecture](docs/ARCHITECTURE_CURRENT_STATE.md)
@@ -141,4 +122,5 @@ private paths, or secrets.
 - [Contributing](CONTRIBUTING.md)
 
 Historical and exploratory material is indexed in
-[the documentation archive](archive/docs/ARCHIVE_INDEX.md); use Current Status for current product claims.
+[the documentation archive](archive/docs/ARCHIVE_INDEX.md); use Current Status
+for current product claims.

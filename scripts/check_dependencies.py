@@ -19,7 +19,6 @@ DEPENDENCIES: list[DependencyRow] = [
     ("yaml", "PyYAML", "Configuration file handling"),
     ("PySide6.QtWidgets", "PySide6", "GUI framework"),
     ("sklearn", "scikit-learn", "Machine learning (pattern detection)"),
-    ("matplotlib", "matplotlib", "Plotting (reports)"),
     ("loguru", "loguru", "Logging"),
     ("jsonschema", "jsonschema", "Configuration validation"),
     ("psutil", "psutil", "System resource monitoring"),

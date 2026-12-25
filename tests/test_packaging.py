@@ -71,10 +71,33 @@ def test_installer_preserves_operator_data_and_uses_immutable_defaults():
     assert "_internal\\defaults\\configs" in installer_text
 
 
-def test_gui_does_not_exclude_its_eager_matplotlib_dependency():
+def test_gui_excludes_vulnerable_image_dependencies_but_includes_qt_charts():
     spec_text = (ROOT / "launcher.spec").read_text(encoding="utf-8")
-    assert "'matplotlib'," not in spec_text
+    assert "'PySide6.QtCharts'," in spec_text
+    assert "'matplotlib'," in spec_text
+    assert "'PIL'," in spec_text
     assert "'defaults/configs'" in spec_text
+    requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8").lower()
+    assert "pillow" not in requirements
+    assert "matplotlib" not in requirements
+
+
+def test_icon_tool_writes_png_and_multisize_ico_without_pillow(tmp_path, monkeypatch):
+    import struct
+
+    import cv2
+    from scripts.create_icon import create_icon
+
+    monkeypatch.chdir(tmp_path)
+    assert create_icon() == "assets/icon.ico"
+    assert cv2.imread("assets/icon.png", cv2.IMREAD_UNCHANGED).shape == (256, 256, 4)
+    data = (tmp_path / "assets/icon.ico").read_bytes()
+    assert struct.unpack_from("<HHH", data) == (0, 1, 6)
+    for index, size in enumerate((16, 32, 48, 64, 128, 256)):
+        width, height, _, _, _, _, length, offset = struct.unpack_from("<BBBBHHII", data, 6 + index * 16)
+        assert (width, height) == (size % 256, size % 256)
+        assert data[offset:offset + 8] == b"\x89PNG\r\n\x1a\n"
+        assert data[offset + length - 8:offset + length] == b"IEND\xaeB`\x82"
 
 
 def test_dynamic_directshow_imports_are_available_to_both_frozen_entrypoints():
